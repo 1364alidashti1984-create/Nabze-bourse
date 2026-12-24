@@ -4,7 +4,6 @@ APP = "./project/app/src/main"
 JAVA = APP + "/java/ir/nabzbourse/app"
 RES = APP + "/res"
 
-# 1. Icon
 def make_png(size, path):
     bg = (10, 14, 39, 255)
     green = (0, 212, 170, 255)
@@ -49,7 +48,6 @@ if os.path.exists(manifest):
     m = re.sub(r'android:roundIcon="[^"]*"', 'android:roundIcon="@mipmap/ic_launcher"', m)
     open(manifest, "w", encoding="utf-8").write(m)
 
-# 2. Theme
 theme = JAVA + "/ui/theme/Theme.kt"
 os.makedirs(os.path.dirname(theme), exist_ok=True)
 theme_code = "package ir.nabzbourse.app.ui.theme\n\n"
@@ -76,7 +74,6 @@ theme_code += "    MaterialTheme(colorScheme = Dark, content = content)\n"
 theme_code += "}\n"
 open(theme, "w", encoding="utf-8").write(theme_code)
 
-# 3. BiometricHelper
 bio = JAVA + "/BiometricHelper.kt"
 bio_code = "package ir.nabzbourse.app\n\n"
 bio_code += "import android.content.Context\n"
@@ -107,7 +104,6 @@ bio_code += "    }\n"
 bio_code += "}\n"
 open(bio, "w", encoding="utf-8").write(bio_code)
 
-# 4. MainActivity
 main = JAVA + "/MainActivity.kt"
 if os.path.exists(main):
     s = open(main, encoding="utf-8").read()
@@ -127,7 +123,6 @@ if os.path.exists(main):
         s = s.replace("            }\n        }\n    }\n}", "            }\n            }\n        }\n    }\n}")
     open(main, "w", encoding="utf-8").write(s)
 
-# 5. Gradle
 app_gradle = "./project/app/build.gradle.kts"
 root_gradle = "./project/build.gradle.kts"
 
@@ -157,7 +152,7 @@ if os.path.exists(app_gradle):
         g += '\ndependencies {\n    implementation("androidx.biometric:biometric:1.1.0")\n    implementation("androidx.fragment:fragment-ktx:1.8.5")\n}\n'
         open(app_gradle, "w", encoding="utf-8").write(g)
 
-# 6. Fix API: base = https://cdn.tsetmc.com/ , paths must start with api/
+# FIX API: use tsetmc.com (not cdn) + paths api/...
 repo = JAVA + "/data/TsetmcRepository.kt"
 if os.path.exists(repo):
     r = open(repo, encoding="utf-8").read()
@@ -165,7 +160,7 @@ if os.path.exists(repo):
                   "} catch (e: Exception) { android.util.Log.e(\"Tsetmc\", \"search error\", e); emptyList() }")
     r = r.replace("} catch (e: Exception) { null }",
                   "} catch (e: Exception) { android.util.Log.e(\"Tsetmc\", \"quote error\", e); null }")
-    r = re.sub(r'private const val BASE_URL = "[^"]*"', 'private const val BASE_URL = "https://cdn.tsetmc.com/"', r)
+    r = re.sub(r'private const val BASE_URL = "[^"]*"', 'private const val BASE_URL = "https://tsetmc.com/"', r)
     open(repo, "w", encoding="utf-8").write(r)
 
 api_file = JAVA + "/data/TsetmcApi.kt"
