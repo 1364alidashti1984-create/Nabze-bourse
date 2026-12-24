@@ -1,61 +1,153 @@
-name: Build Debug APK
+import os, glob, re, struct, zlib
 
-on:
-  workflow_dispatch:
-  push:
-    branches:
-      - main
+APP = "./project/app/src/main"
+JAVA = APP + "/java/ir/nabzbourse/app"
+RES = APP + "/res"
 
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+# ---------- ۱. آیکون اختصاصی ----------
+def make_png(size, path):
+    bg = (10, 14, 39, 255)
+    green = (0, 212, 170, 255)
+    blue = (74, 158, 255, 255)
+    rows = []
+    for y in range(size):
+        row = bytearray([0])
+        for x in range(size):
+            c = bg
+            for ratio, col in [(0.28, green), (0.5, blue), (0.72, green)]:
+                cx = int(size * ratio)
+                w = max(1, int(size * 0.06))
+                if abs(x - cx) <= w and int(size * 0.32) <= y <= int(size * 0.72):
+                    c = col
+            row += bytes(c)
+        rows.append(bytes(row))
+    raw = b"".join(rows)
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+    png = b"\x89PNG\r\n\x1a\n"
+    png += chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0))
+    png += chunk(b"IDAT", zlib.compress(raw, 9))
+    png += chunk(b"IEND", b"")
+    open(path, "wb").write(png)
 
-      - name: Prepare project
-        shell: bash
-        run: |
-          rm -rf project
-          mkdir -p project
-          if [ -f nabz-bourse.zip ]; then
-            unzip -o nabz-bourse.zip -d project
-          fi
-          if [ ! -f project/settings.gradle ] && [ ! -f project/settings.gradle.kts ]; then
-            SUBDIR=$(find project -maxdepth 1 -mindepth 1 -type d | head -n 1)
-            if [ -n "$SUBDIR" ]; then
-              mv "$SUBDIR"/* project/ 2>/dev/null || true
-              mv "$SUBDIR"/.[!.]* project/ 2>/dev/null || true
-              rmdir "$SUBDIR" 2>/dev/null || true
-            fi
-          fi
+for d, s in [("mipmap-mdpi", 48), ("mipmap-hdpi", 72), ("mipmap-xhdpi", 96), ("mipmap-xxhdpi", 144), ("mipmap-xxxhdpi", 192)]:
+    folder = RES + "/" + d
+    os.makedirs(folder, exist_ok=True)
+    make_png(s, folder + "/ic_launcher.png")
 
-      - name: Run Fix
-        shell: bash
-        run: python3 Fix.py
+manifest = APP + "/AndroidManifest.xml"
+if os.path.exists(manifest):
+    m = open(manifest, encoding="utf-8").read()
+    m = re.sub(r'android:icon="[^"]*"', 'android:icon="@mipmap/ic_launcher"', m)
+    open(manifest, "w", encoding="utf-8").write(m)
+    print("Icon updated in manifest.")
 
-      - name: Set up JDK
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
+# ---------- ۲. تم سرمه‌ای حرفه‌ای (گزینه A) ----------
+theme = JAVA + "/ui/theme/Theme.kt"
+os.makedirs(os.path.dirname(theme), exist_ok=True)
+theme_code = "package ir.nabzbourse.app.ui.theme\n\n"
+theme_code += "import androidx.compose.foundation.isSystemInDarkTheme\n"
+theme_code += "import androidx.compose.material3.MaterialTheme\n"
+theme_code += "import androidx.compose.material3.darkColorScheme\n"
+theme_code += "import androidx.compose.material3.lightColorScheme\n"
+theme_code += "import androidx.compose.runtime.Composable\n"
+theme_code += "import androidx.compose.ui.graphics.Color\n\n"
+theme_code += "private val Light = lightColorScheme(\n"
+theme_code += "    primary = Color(0xFF0B6E4F),\n"
+theme_code += "    onPrimary = Color.White,\n"
+theme_code += "    secondary = Color(0xFFB8860B),\n"
+theme_code += "    background = Color(0xFFF7F7F9),\n"
+theme_code += "    surface = Color.White\n)\n\n"
+theme_code += "private val Dark = darkColorScheme(\n"
+theme_code += "    primary = Color(0xFF00D4AA),\n"
+theme_code += "    onPrimary = Color(0xFF0A0E27),\n"
+theme_code += "    secondary = Color(0xFF4A9EFF),\n"
+theme_code += "    background = Color(0xFF0A0E27),\n"
+theme_code += "    surface = Color(0xFF1A1F3A),\n"
+theme_code += "    onBackground = Color(0xFFE0E0E0),\n"
+theme_code += "    onSurface = Color(0xFFE0E0E0)\n)\n\n"
+theme_code += "@Composable\n"
+theme_code += "fun NabzBourseTheme(content: @Composable () -> Unit) {\n"
+theme_code += "    MaterialTheme(\n"
+theme_code += "        colorScheme = if (isSystemInDarkTheme()) Dark else Light,\n"
+theme_code += "        content = content\n"
+theme_code += "    )\n}\n"
+open(theme, "w", encoding="utf-8").write(theme_code)
+print("Theme updated (Option A).")
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
-        with:
-          packages: platform-tools
+# ---------- ۳. BiometricHelper ----------
+bio = JAVA + "/BiometricHelper.kt"
+bio_code = "package ir.nabzbourse.app\n\n"
+bio_code += "import android.content.Context\n"
+bio_code += "import androidx.biometric.BiometricManager\n"
+bio_code += "import androidx.biometric.BiometricPrompt\n"
+bio_code += "import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG\n"
+bio_code += "import androidx.core.content.ContextCompat\n"
+bio_code += "import androidx.fragment.app.FragmentActivity\n\n"
+bio_code += "object BiometricHelper {\n"
+bio_code += "    fun isAvailable(context: Context): Boolean {\n"
+bio_code += "        val manager = BiometricManager.from(context)\n"
+bio_code += "        return manager.canAuthenticate(BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS\n"
+bio_code += "    }\n"
+bio_code += "    fun authenticate(activity: FragmentActivity, onSuccess: () -> Unit, onError: (String) -> Unit) {\n"
+bio_code += "        val executor = ContextCompat.getMainExecutor(activity)\n"
+bio_code += "        val prompt = BiometricPrompt(activity, executor, object : BiometricPrompt.AuthenticationCallback() {\n"
+bio_code += "            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { onSuccess() }\n"
+bio_code += "            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) { onError(errString.toString()) }\n"
+bio_code += "        })\n"
+bio_code += "        val info = BiometricPrompt.PromptInfo.Builder()\n"
+bio_code += "            .setTitle(\"نبض بورس\")\n"
+bio_code += "            .setSubtitle(\"برای ورود، اثر انگشت را لمس کنید\")\n"
+bio_code += "            .setNegativeButtonText(\"انصراف\")\n"
+bio_code += "            .setAllowedAuthenticators(BIOMETRIC_STRONG)\n"
+bio_code += "            .build()\n"
+bio_code += "        prompt.authenticate(info)\n"
+bio_code += "    }\n"
+bio_code += "}\n"
+open(bio, "w", encoding="utf-8").write(bio_code)
+print("BiometricHelper created.")
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+# ---------- ۴. MainActivity: FragmentActivity + Home + قفل اثر انگشت ----------
+main = JAVA + "/MainActivity.kt"
+if os.path.exists(main):
+    s = open(main, encoding="utf-8").read()
+    s = s.replace("import androidx.activity.ComponentActivity", "import androidx.fragment.app.FragmentActivity")
+    s = s.replace("class MainActivity : ComponentActivity()", "class MainActivity : FragmentActivity()")
+    s = s.replace("Icons.Default.Menu", "Icons.Default.Home")
+    s = s.replace("androidx.compose.material.icons.Icons.Default.Menu", "androidx.compose.material.icons.Icons.Default.Home")
+    if "import androidx.compose.material.icons.Icons" not in s:
+        s = s.replace("package ir.nabzbourse.app", "package ir.nabzbourse.app\nimport androidx.compose.material.icons.Icons")
+    if "import androidx.compose.material.icons.filled.Home" not in s:
+        s = s.replace("import androidx.compose.material.icons.Icons", "import androidx.compose.material.icons.Icons\nimport androidx.compose.material.icons.filled.Home")
 
-      - name: Build
-        working-directory: project
-        run: gradle assembleDebug
+    # اضافه کردن قفل اثر انگشت
+    if "BiometricHelper.isAvailable" not in s:
+        # اضافه کردن unlocked قبل از setContent
+        s = s.replace(
+            "        setContent {\n            CompositionLocalProvider",
+            "        setContent {\n            var unlocked by remember { mutableStateOf(!BiometricHelper.isAvailable(this@MainActivity)) }\n            if (!unlocked) {\n                LaunchedEffect(Unit) {\n                    BiometricHelper.authenticate(this@MainActivity, { unlocked = true }, { })\n                }\n            }\n            if (unlocked) {\n                CompositionLocalProvider"
+        )
+        # بستن آکولاد اضافه‌ی if(unlocked)
+        s = s.replace(
+            "            }\n        }\n    }\n}",
+            "            }\n            }\n        }\n    }\n}"
+        )
+    open(main, "w", encoding="utf-8").write(s)
+    print("MainActivity patched (biometric + Home).")
 
-      - name: Upload
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: nabz-bourse-apk
-          path: project/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
+# ---------- ۵. وابستگی‌های Gradle ----------
+app_gradle = "./project/app/build.gradle.kts"
+if os.path.exists(app_gradle):
+    g = open(app_gradle, encoding="utf-8").read()
+    if "androidx.biometric" not in g:
+        g += '\ndependencies {\n    implementation("androidx.biometric:biometric:1.1.0")\n    implementation("androidx.fragment:fragment-ktx:1.8.5")\n}\n'
+        open(app_gradle, "w", encoding="utf-8").write(g)
+        print("Biometric deps added.")
+
+# ---------- ۶. تشخیصی API ----------
+print("===== API FILES =====")
+for f in glob.glob(APP + "/java/**/*.kt", recursive=True):
+    t = open(f, encoding="utf-8", errors="ignore").read()
+    if "http" in t or "Retrofit" in t or "OkHttp" in t or "tsetmc" in t or "api" in t.lower():
+        print("--- " + f + " ---")
+        print(t[:2000])
