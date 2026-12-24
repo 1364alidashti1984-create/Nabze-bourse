@@ -12,29 +12,25 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Diagnose repo contents
-        run: |
-          echo "===== All files in repo (depth 3) ====="
-          find . -not -path "./.git/*" -maxdepth 3 | sort
-          echo "===== End of list ====="
-
       - name: Prepare project directory
-        id: prepare
         run: |
+          rm -rf ./project
           mkdir -p ./project
 
-          # حالت ۱: دنبال zip بگرد (در کل مخزن)
           ZIP_FILE=$(find . -name "*.zip" -not -path "./.git/*" | head -n 1)
           if [ -n "$ZIP_FILE" ]; then
             echo "Found zip: $ZIP_FILE"
             unzip -o "$ZIP_FILE" -d ./project
           else
             echo "No zip found. Copying repo contents directly..."
-            # حالت ۲: فایل‌های پروژه مستقیم در مخزن هستند
-            find . -maxdepth 1 -mindepth 1 -not -name ".git" -not -name ".github" -exec cp -r {} ./project/ \;
+            for item in ./*; do
+              base=$(basename "$item")
+              if [ "$base" != "project" ] && [ "$base" != ".git" ] && [ "$base" != ".github" ]; then
+                cp -r "$item" ./project/ 2>/dev/null || true
+              fi
+            done
           fi
 
-          # اگر یک لایه پوشه اضافی وجود داشت، flatten کن
           if [ ! -f ./project/settings.gradle ] && [ ! -f ./project/settings.gradle.kts ]; then
             SUBDIR=$(find ./project -maxdepth 1 -mindepth 1 -type d | head -n 1)
             if [ -n "$SUBDIR" ]; then
@@ -45,13 +41,28 @@ jobs:
             fi
           fi
 
-          echo "===== Contents of ./project after prepare ====="
-          find ./project -maxdepth 2 | sort
+      - name: Inject Compose compiler plugin
+        run: |
+          # ۱. اضافه کردن پلاگین به build.gradle.kts ریشه
+          if [ -f ./project/build.gradle.kts ]; then
+            if ! grep -q "kotlin.plugin.compose" ./project/build.gradle.kts; then
+              sed -i 's|id("org.jetbrains.kotlin.android") version "2.0.20" apply false|id("org.jetbrains.kotlin.android") version "2.0.20" apply false\n    id("org.jetbrains.kotlin.plugin.compose") version "2.0.20" apply false|' ./project/build.gradle.kts
+            fi
+          fi
 
-          # بررسی نهایی: آیا فایل build وجود دارد؟
-          if [ ! -f ./project/settings.gradle ] && [ ! -f ./project/settings.gradle.kts ] && [ ! -f ./project/build.gradle ] && [ ! -f ./project/build.gradle.kts ]; then
-            echo "ERROR: No Gradle build files found even after extraction."
-            exit 1
+          # ۲. اعمال پلاگین در app/build.gradle.kts و حذف composeOptions
+          if [ -f ./project/app/build.gradle.kts ]; then
+            if ! grep -q "kotlin.plugin.compose" ./project/app/build.gradle.kts; then
+              sed -i 's|id("org.jetbrains.kotlin.android")|id("org.jetbrains.kotlin.android")\n    id("org.jetbrains.kotlin.plugin.compose")|' ./project/app/build.gradle.kts
+            fi
+            # حذف بلوک composeOptions (چند خطی)
+            python3 - <<'EOF'
+import re
+p = "./project/app/build.gradle.kts"
+s = open(p).read()
+s = re.sub(r'composeOptions\s*\{[^}]*\}', '', s, flags=re.DOTALL)
+open(p, "w").write(s)
+EOF
           fi
 
       - name: Set up JDK 17
