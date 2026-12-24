@@ -43,39 +43,18 @@ jobs:
         run: |
           if [ -f ./project/build.gradle.kts ]; then
             if ! grep -q "kotlin.plugin.compose" ./project/build.gradle.kts; then
-              perl -0pi -e 's/(id\("org\.jetbrains\.kotlin\.android"\) version "2\.0\.20" apply false)/$1\n    id("org.jetbrains.kotlin.plugin.compose") version "2.0.20" apply false/' ./project/build.gradle.kts
+              sed -i 's|id("org.jetbrains.kotlin.android") version "2.0.20" apply false|id("org.jetbrains.kotlin.android") version "2.0.20" apply false\n    id("org.jetbrains.kotlin.plugin.compose") version "2.0.20" apply false|' ./project/build.gradle.kts
             fi
           fi
           if [ -f ./project/app/build.gradle.kts ]; then
             if ! grep -q "kotlin.plugin.compose" ./project/app/build.gradle.kts; then
-              perl -0pi -e 's/(id\("org\.jetbrains\.kotlin\.android"\))/$1\n    id("org.jetbrains.kotlin.plugin.compose")/' ./project/app/build.gradle.kts
+              sed -i 's|id("org.jetbrains.kotlin.android")|id("org.jetbrains.kotlin.android")\n    id("org.jetbrains.kotlin.plugin.compose")|' ./project/app/build.gradle.kts
             fi
-            perl -0pi -e 's/(.*kotlinCompilerExtensionVersion.*)/\/\/ $1/g' ./project/app/build.gradle.kts
+            sed -i 's|^\(.*kotlinCompilerExtensionVersion.*\)$|// \1|' ./project/app/build.gradle.kts
           fi
 
-      - name: Fix MainActivity and add dependencies
-        run: |
-          MAIN=./project/app/src/main/java/ir/nabzbourse/app/MainActivity.kt
-          if [ -f "$MAIN" ]; then
-            perl -0pi -e 's/Icons\.Default\.Menu/Icons.Default.Home/g' "$MAIN"
-            perl -0pi -e 's/androidx\.compose\.material\.icons\.Icons\.Default\.Menu/androidx.compose.material.icons.Icons.Default.Home/g' "$MAIN"
-            if ! grep -q "import androidx.compose.material.icons.Icons" "$MAIN"; then
-              perl -0pi -e 's/(package ir\.nabzbourse\.app\n)/$1\nimport androidx.compose.material.icons.Icons\nimport androidx.compose.material.icons.filled.Home\n/' "$MAIN"
-            fi
-            if ! grep -q "import androidx.compose.material.icons.filled.Home" "$MAIN"; then
-              perl -0pi -e 's/(import androidx\.compose\.material\.icons\.Icons\n)/$1import androidx.compose.material.icons.filled.Home\n/' "$MAIN"
-            fi
-          fi
-
-          GRADLE=./project/app/build.gradle.kts
-          if [ -f "$GRADLE" ]; then
-            if ! grep -q "androidx.biometric" "$GRADLE"; then
-              echo "" >> "$GRADLE"
-              echo "dependencies {" >> "$GRADLE"
-              echo '    implementation("androidx.biometric:biometric:1.1.0")' >> "$GRADLE"
-              echo "}" >> "$GRADLE"
-            fi
-          fi
+      - name: Run Fix.py
+        run: python3 Fix.py
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
