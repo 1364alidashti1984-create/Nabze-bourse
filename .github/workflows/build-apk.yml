@@ -30,19 +30,6 @@ jobs:
             fi
           fi
 
-      - name: Inject Compose plugin
-        shell: bash
-        run: |
-          if [ -f project/build.gradle.kts ] && ! grep -q "kotlin.plugin.compose" project/build.gradle.kts; then
-            sed -i 's|apply false|apply false\n    id("org.jetbrains.kotlin.plugin.compose") version "2.0.20" apply false|' project/build.gradle.kts
-          fi
-          if [ -f project/app/build.gradle.kts ]; then
-            if ! grep -q "kotlin.plugin.compose" project/app/build.gradle.kts; then
-              sed -i 's|id("org.jetbrains.kotlin.android")|id("org.jetbrains.kotlin.android")\n    id("org.jetbrains.kotlin.plugin.compose")|' project/app/build.gradle.kts
-            fi
-            sed -i 's|kotlinCompilerExtensionVersion|// kotlinCompilerExtensionVersion|' project/app/build.gradle.kts
-          fi
-
       - name: Run Fix
         shell: bash
         run: python3 Fix.py
