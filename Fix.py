@@ -49,7 +49,7 @@ if os.path.exists(manifest):
     m = re.sub(r'android:roundIcon="[^"]*"', 'android:roundIcon="@mipmap/ic_launcher"', m)
     open(manifest, "w", encoding="utf-8").write(m)
 
-# 2. Theme (forced dark navy)
+# 2. Theme
 theme = JAVA + "/ui/theme/Theme.kt"
 os.makedirs(os.path.dirname(theme), exist_ok=True)
 theme_code = "package ir.nabzbourse.app.ui.theme\n\n"
@@ -127,7 +127,7 @@ if os.path.exists(main):
         s = s.replace("            }\n        }\n    }\n}", "            }\n            }\n        }\n    }\n}")
     open(main, "w", encoding="utf-8").write(s)
 
-# 5. Gradle deps + compose plugin
+# 5. Gradle
 app_gradle = "./project/app/build.gradle.kts"
 root_gradle = "./project/build.gradle.kts"
 
@@ -157,7 +157,7 @@ if os.path.exists(app_gradle):
         g += '\ndependencies {\n    implementation("androidx.biometric:biometric:1.1.0")\n    implementation("androidx.fragment:fragment-ktx:1.8.5")\n}\n'
         open(app_gradle, "w", encoding="utf-8").write(g)
 
-# 6. Fix API URLs: base must be https://cdn.tsetmc.com/ and paths must start with api/
+# 6. Fix API: base = https://cdn.tsetmc.com/ , paths must start with api/
 repo = JAVA + "/data/TsetmcRepository.kt"
 if os.path.exists(repo):
     r = open(repo, encoding="utf-8").read()
@@ -171,8 +171,10 @@ if os.path.exists(repo):
 api_file = JAVA + "/data/TsetmcApi.kt"
 if os.path.exists(api_file):
     a = open(api_file, encoding="utf-8").read()
-    a = a.replace('@GET("Instrument/', '@GET("api/Instrument/')
-    a = a.replace('@GET("ClosingPrice/', '@GET("api/ClosingPrice/')
+    if 'api/Instrument/' not in a:
+        a = a.replace('@GET("Instrument/', '@GET("api/Instrument/')
+    if 'api/ClosingPrice/' not in a:
+        a = a.replace('@GET("ClosingPrice/', '@GET("api/ClosingPrice/')
     open(api_file, "w", encoding="utf-8").write(a)
 
 print("Fix completed.")
