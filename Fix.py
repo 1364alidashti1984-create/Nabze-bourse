@@ -138,7 +138,7 @@ if os.path.exists(app_gradle):
         g += '\ndependencies {\n    implementation("androidx.biometric:biometric:1.1.0")\n    implementation("androidx.fragment:fragment-ktx:1.8.5")\n}\n'
         open(app_gradle, "w", encoding="utf-8").write(g)
 
-# 6. REWRITE TsetmcRepository USING ALLORIGINS PROXY
+# 6. REWRITE TsetmcRepository with proxy + history method
 repo = JAVA + "/data/TsetmcRepository.kt"
 repo_code = "package ir.nabzbourse.app.data\n\n"
 repo_code += "import android.util.Log\n"
@@ -200,6 +200,16 @@ repo_code += "            Stock(symbol = q.lVal18AFC, name = q.lVal30, price = l
 repo_code += "        } catch (e: Exception) {\n"
 repo_code += "            Log.e(\"Tsetmc\", \"quote parse error\", e)\n"
 repo_code += "            null\n"
+repo_code += "        }\n"
+repo_code += "    }\n"
+repo_code += "    suspend fun history(insCode: String, top: Int = 0): List<TsetmcDaily> {\n"
+repo_code += "        val body = fetchTsetmc(\"api/ClosingPrice/GetClosingPriceDailyList/$insCode/$top\")\n"
+repo_code += "        if (body == null) return emptyList()\n"
+repo_code += "        return try {\n"
+repo_code += "            gson.fromJson(body, TsetmcHistoryResponse::class.java).closingPriceDaily\n"
+repo_code += "        } catch (e: Exception) {\n"
+repo_code += "            Log.e(\"Tsetmc\", \"history parse error\", e)\n"
+repo_code += "            emptyList()\n"
 repo_code += "        }\n"
 repo_code += "    }\n"
 repo_code += "    suspend fun marketWatch(): List<Stock> {\n"
