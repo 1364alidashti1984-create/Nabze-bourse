@@ -1,59 +1,40 @@
 
-name: Extract and Build Nabz Bourse
+name: Inspect Nabz Bourse ZIP
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
 
 permissions:
   contents: read
 
 jobs:
-  build:
+  inspect:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Extract project ZIP
+      - name: Inspect ZIP
         run: |
-          ZIP_FILE="nabz-bourse-github-ready.zip"
+          echo "Repository files:"
+          find . -maxdepth 3 -type f | sort
 
-          if [ ! -f "$ZIP_FILE" ]; then
-            echo "ZIP file not found: $ZIP_FILE"
-            exit 1
-          fi
+          echo "Checking ZIP:"
+          unzip -l nabz-bourse-github-ready.zip
 
+          echo "Extracting ZIP:"
           mkdir extracted
-          unzip -q "$ZIP_FILE" -d extracted
+          unzip -q nabz-bourse-github-ready.zip -d extracted
 
-          PROJECT_DIR=$(find extracted -name gradlew -type f -print -quit | xargs -r dirname)
+          echo "Extracted structure:"
+          find extracted -maxdepth 5 -type f | sort | head -300
 
-          if [ -z "$PROJECT_DIR" ]; then
-            echo "Gradle Wrapper not found in ZIP"
-            exit 1
-          fi
-
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-
-      - name: Build Debug APK
-        run: |
-          cd "$PROJECT_DIR"
-          chmod +x gradlew
-          ./gradlew assembleDebug
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: nabz-bourse-debug-apk
-          path: extracted/**/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
+          echo "Gradle files:"
+          find extracted -type f \( \
+            -name gradlew -o \
+            -name settings.gradle -o \
+            -name settings.gradle.kts -o \
+            -name build.gradle -o \
+            -name build.gradle.kts \
+          \) -print
