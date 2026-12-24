@@ -18,8 +18,10 @@ else:
 
 for old in ["ic_launcher_round.png", "ic_launcher_foreground.png"]:
     for f in glob.glob(RES + "/**/" + old, recursive=True):
-        try: os.remove(f)
-        except Exception: pass
+        try:
+            os.remove(f)
+        except Exception:
+            pass
 
 manifest = APP + "/AndroidManifest.xml"
 if os.path.exists(manifest):
