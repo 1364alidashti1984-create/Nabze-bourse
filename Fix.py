@@ -157,31 +157,22 @@ if os.path.exists(app_gradle):
         g += '\ndependencies {\n    implementation("androidx.biometric:biometric:1.1.0")\n    implementation("androidx.fragment:fragment-ktx:1.8.5")\n}\n'
         open(app_gradle, "w", encoding="utf-8").write(g)
 
-# 6. Fix TsetmcRepository: multiple base URLs + proper error logging
+# 6. Fix API URLs: base must be https://cdn.tsetmc.com/ and paths must start with api/
 repo = JAVA + "/data/TsetmcRepository.kt"
 if os.path.exists(repo):
     r = open(repo, encoding="utf-8").read()
-    r = r.replace(
-        "} catch (e: Exception) { emptyList() }",
-        "} catch (e: Exception) { android.util.Log.e(\"Tsetmc\", \"search error\", e); emptyList() }"
-    )
-    r = r.replace(
-        "} catch (e: Exception) { null }",
-        "} catch (e: Exception) { android.util.Log.e(\"Tsetmc\", \"quote error\", e); null }"
-    )
-    if "cdn.tsetmc.com" in r:
-        r = r.replace('"https://cdn.tsetmc.com/"', '"https://cdn.tsetmc.com/api/"')
-        # remove duplicate api/ from paths if they exist
-        r = r.replace("api/Instrument/", "Instrument/")
-        r = r.replace("api/ClosingPrice/", "ClosingPrice/")
+    r = r.replace("} catch (e: Exception) { emptyList() }",
+                  "} catch (e: Exception) { android.util.Log.e(\"Tsetmc\", \"search error\", e); emptyList() }")
+    r = r.replace("} catch (e: Exception) { null }",
+                  "} catch (e: Exception) { android.util.Log.e(\"Tsetmc\", \"quote error\", e); null }")
+    r = re.sub(r'private const val BASE_URL = "[^"]*"', 'private const val BASE_URL = "https://cdn.tsetmc.com/"', r)
     open(repo, "w", encoding="utf-8").write(r)
 
-# 7. Fix TsetmcApi paths if base includes /api/
 api_file = JAVA + "/data/TsetmcApi.kt"
 if os.path.exists(api_file):
     a = open(api_file, encoding="utf-8").read()
-    a = a.replace('@GET("api/Instrument/', '@GET("Instrument/')
-    a = a.replace('@GET("api/ClosingPrice/', '@GET("ClosingPrice/')
+    a = a.replace('@GET("Instrument/', '@GET("api/Instrument/')
+    a = a.replace('@GET("ClosingPrice/', '@GET("api/ClosingPrice/')
     open(api_file, "w", encoding="utf-8").write(a)
 
 print("Fix completed.")
