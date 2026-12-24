@@ -120,14 +120,11 @@ if os.path.exists(main):
     if "import androidx.compose.material.icons.filled.Home" not in s:
         s = s.replace("import androidx.compose.material.icons.Icons", "import androidx.compose.material.icons.Icons\nimport androidx.compose.material.icons.filled.Home")
 
-    # اضافه کردن قفل اثر انگشت
     if "BiometricHelper.isAvailable" not in s:
-        # اضافه کردن unlocked قبل از setContent
         s = s.replace(
             "        setContent {\n            CompositionLocalProvider",
             "        setContent {\n            var unlocked by remember { mutableStateOf(!BiometricHelper.isAvailable(this@MainActivity)) }\n            if (!unlocked) {\n                LaunchedEffect(Unit) {\n                    BiometricHelper.authenticate(this@MainActivity, { unlocked = true }, { })\n                }\n            }\n            if (unlocked) {\n                CompositionLocalProvider"
         )
-        # بستن آکولاد اضافه‌ی if(unlocked)
         s = s.replace(
             "            }\n        }\n    }\n}",
             "            }\n            }\n        }\n    }\n}"
@@ -135,9 +132,33 @@ if os.path.exists(main):
     open(main, "w", encoding="utf-8").write(s)
     print("MainActivity patched (biometric + Home).")
 
-# ---------- ۵. وابستگی‌های Gradle ----------
+# ---------- ۵. وابستگی‌ها و پلاگین Compose ----------
 app_gradle = "./project/app/build.gradle.kts"
+root_gradle = "./project/build.gradle.kts"
+
+if os.path.exists(root_gradle):
+    rg = open(root_gradle, encoding="utf-8").read()
+    if "kotlin.plugin.compose" not in rg:
+        rg = rg.replace(
+            'id("org.jetbrains.kotlin.android") version "2.0.20" apply false',
+            'id("org.jetbrains.kotlin.android") version "2.0.20" apply false\n    id("org.jetbrains.kotlin.plugin.compose") version "2.0.20" apply false'
+        )
+        open(root_gradle, "w", encoding="utf-8").write(rg)
+        print("Root gradle: compose plugin added.")
+
 if os.path.exists(app_gradle):
+    ag = open(app_gradle, encoding="utf-8").read()
+    if "kotlin.plugin.compose" not in ag:
+        ag = ag.replace(
+            'id("org.jetbrains.kotlin.android")',
+            'id("org.jetbrains.kotlin.android")\n    id("org.jetbrains.kotlin.plugin.compose")',
+            1
+        )
+        open(app_gradle, "w", encoding="utf-8").write(ag)
+        print("App gradle: compose plugin applied.")
+    ag = re.sub(r'^(\s*kotlinCompilerExtensionVersion.*)$', r'// \1', ag, flags=re.MULTILINE)
+    open(app_gradle, "w", encoding="utf-8").write(ag)
+
     g = open(app_gradle, encoding="utf-8").read()
     if "androidx.biometric" not in g:
         g += '\ndependencies {\n    implementation("androidx.biometric:biometric:1.1.0")\n    implementation("androidx.fragment:fragment-ktx:1.8.5")\n}\n'
