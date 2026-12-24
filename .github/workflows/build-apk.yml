@@ -3,7 +3,8 @@ name: Build Debug APK
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches:
+      - main
 
 jobs:
   build:
@@ -12,102 +13,62 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Prepare project directory
+      - name: Prepare project
+        shell: bash
         run: |
-          rm -rf ./project
-          mkdir -p ./project
-
-          ZIP_FILE=$(find . -name "*.zip" -not -path "./.git/*" | head -n 1)
-          if [ -n "$ZIP_FILE" ]; then
-            echo "Found zip: $ZIP_FILE"
-            unzip -o "$ZIP_FILE" -d ./project
-          else
-            echo "No zip found. Copying repo contents directly..."
-            for item in ./*; do
-              base=$(basename "$item")
-              if [ "$base" != "project" ] && [ "$base" != ".git" ] && [ "$base" != ".github" ]; then
-                cp -r "$item" ./project/ 2>/dev/null || true
-              fi
-            done
+          rm -rf project
+          mkdir -p project
+          if [ -f nabz-bourse.zip ]; then
+            unzip -o nabz-bourse.zip -d project
           fi
-
-          if [ ! -f ./project/settings.gradle ] && [ ! -f ./project/settings.gradle.kts ]; then
-            SUBDIR=$(find ./project -maxdepth 1 -mindepth 1 -type d | head -n 1)
+          if [ ! -f project/settings.gradle ] && [ ! -f project/settings.gradle.kts ]; then
+            SUBDIR=$(find project -maxdepth 1 -mindepth 1 -type d | head -n 1)
             if [ -n "$SUBDIR" ]; then
-              echo "Flattening $SUBDIR"
-              mv "$SUBDIR"/* ./project/ 2>/dev/null || true
-              mv "$SUBDIR"/.[!.]* ./project/ 2>/dev/null || true
+              mv "$SUBDIR"/* project/ 2>/dev/null || true
+              mv "$SUBDIR"/.[!.]* project/ 2>/dev/null || true
               rmdir "$SUBDIR" 2>/dev/null || true
             fi
           fi
 
-      - name: Inject Compose compiler plugin
+      - name: Inject Compose plugin
+        shell: bash
         run: |
-          if [ -f ./project/build.gradle.kts ]; then
-            if ! grep -q "kotlin.plugin.compose" ./project/build.gradle.kts; then
-              sed -i 's|id("org.jetbrains.kotlin.android") version "2.0.20" apply false|id("org.jetbrains.kotlin.android") version "2.0.20" apply false\n    id("org.jetbrains.kotlin.plugin.compose") version "2.0.20" apply false|' ./project/build.gradle.kts
+          if [ -f project/build.gradle.kts ] && ! grep -q "kotlin.plugin.compose" project/build.gradle.kts; then
+            sed -i 's|apply false|apply false\n    id("org.jetbrains.kotlin.plugin.compose") version "2.0.20" apply false|' project/build.gradle.kts
+          fi
+          if [ -f project/app/build.gradle.kts ]; then
+            if ! grep -q "kotlin.plugin.compose" project/app/build.gradle.kts; then
+              sed -i 's|id("org.jetbrains.kotlin.android")|id("org.jetbrains.kotlin.android")\n    id("org.jetbrains.kotlin.plugin.compose")|' project/app/build.gradle.kts
             fi
+            sed -i 's|kotlinCompilerExtensionVersion|// kotlinCompilerExtensionVersion|' project/app/build.gradle.kts
           fi
 
-          if [ -f ./project/app/build.gradle.kts ]; then
-            if ! grep -q "kotlin.plugin.compose" ./project/app/build.gradle.kts; then
-              sed -i 's|id("org.jetbrains.kotlin.android")|id("org.jetbrains.kotlin.android")\n    id("org.jetbrains.kotlin.plugin.compose")|' ./project/app/build.gradle.kts
-            fi
-            sed -i 's|^\(.*kotlinCompilerExtensionVersion.*\)$|// \1|' ./project/app/build.gradle.kts
-          fi
+      - name: Run Fix
+        shell: bash
+        run: python3 Fix.py
 
-      - name: Fix Menu icon in MainActivity.kt
-        run: |
-          python3 -c '
-import re
-p = "./project/app/src/main/java/ir/nabzbourse/app/MainActivity.kt"
-s = open(p, encoding="utf-8").read()
-
-# جایگزینی آیکون ناشناخته Menu با Home
-s = s.replace("Icons.Default.Menu", "Icons.Default.Home")
-
-# اطمینان از وجود import های لازم
-if "import androidx.compose.material.icons.Icons" not in s:
-    s = s.replace("package ir.nabzbourse.app", "package ir.nabzbourse.app\nimport androidx.compose.material.icons.Icons")
-if "import androidx.compose.material.icons.filled.Home" not in s:
-    s = s.replace("import androidx.compose.material.icons.Icons", "import androidx.compose.material.icons.Icons\nimport androidx.compose.material.icons.filled.Home")
-
-open(p, "w", encoding="utf-8").write(s)
-print("Patched MainActivity.kt")
-'
-          echo "===== Lines with Icons ====="
-          grep -n "Icons" ./project/app/src/main/java/ir/nabzbourse/app/MainActivity.kt || true
-
-      - name: Set up JDK 17
+      - name: Set up JDK
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
-          java-version: '17'
+          distribution: temurin
+          java-version: 17
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools'
+          packages: platform-tools
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build Debug APK
-        working-directory: ./project
+      - name: Build
+        working-directory: project
         run: gradle assembleDebug
 
-      - name: List APK outputs
-        if: always()
-        run: |
-          echo "===== All APK files ====="
-          find ./project -name "*.apk" | sort
-
-      - name: Upload APK
+      - name: Upload
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: nabz-bourse-apk
-          path: |
-            project/app/build/outputs/apk/debug/*.apk
-            project/app/build/outputs/apk/release/*.apk
+          path: project/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
