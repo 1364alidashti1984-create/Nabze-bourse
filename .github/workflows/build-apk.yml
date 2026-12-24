@@ -56,14 +56,6 @@ jobs:
             sed -i 's|^\(.*kotlinCompilerExtensionVersion.*\)$|// \1|' ./project/app/build.gradle.kts
           fi
 
-      - name: Show MainActivity contents
-        run: |
-          FILE=./project/app/src/main/java/ir/nabzbourse/app/MainActivity.kt
-          echo "===== Imports ====="
-          grep -n "^import\|^package" "$FILE"
-          echo "===== Lines 55-80 ====="
-          sed -n '55,80p' "$FILE"
-
       - name: Remove wrong Menu import
         run: |
           FILE=./project/app/src/main/java/ir/nabzbourse/app/MainActivity.kt
@@ -85,11 +77,20 @@ jobs:
 
       - name: Build Debug APK
         working-directory: ./project
-        run: gradle assembleDebug || true
+        run: gradle assembleDebug
+
+      - name: List APK outputs
+        if: always()
+        run: |
+          echo "===== All APK files ====="
+          find ./project -name "*.apk" | sort
 
       - name: Upload APK
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: nabz-bourse-debug-apk
-          path: project/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: ignore
+          name: nabz-bourse-apk
+          path: |
+            project/app/build/outputs/apk/debug/*.apk
+            project/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
