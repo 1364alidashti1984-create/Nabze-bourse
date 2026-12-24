@@ -58,7 +58,7 @@ jobs:
 
       - name: Fix Menu icon in MainActivity.kt
         run: |
-          python3 fix.py
+          python3 Fix.py
           echo "===== Lines with Icons ====="
           grep -n "Icons" ./project/app/src/main/java/ir/nabzbourse/app/MainActivity.kt || true
 
