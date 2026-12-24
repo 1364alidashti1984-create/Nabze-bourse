@@ -12,26 +12,46 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Extract project zip
+      - name: Diagnose repo contents
         run: |
-          ZIP_FILE=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
-          if [ -z "$ZIP_FILE" ]; then
-            echo "No zip file found in repo root"
-            exit 1
-          fi
-          echo "Extracting $ZIP_FILE"
-          unzip -o "$ZIP_FILE" -d ./project
+          echo "===== All files in repo (depth 3) ====="
+          find . -not -path "./.git/*" -maxdepth 3 | sort
+          echo "===== End of list ====="
 
-      - name: Flatten nested folder if needed
+      - name: Prepare project directory
+        id: prepare
         run: |
+          mkdir -p ./project
+
+          # حالت ۱: دنبال zip بگرد (در کل مخزن)
+          ZIP_FILE=$(find . -name "*.zip" -not -path "./.git/*" | head -n 1)
+          if [ -n "$ZIP_FILE" ]; then
+            echo "Found zip: $ZIP_FILE"
+            unzip -o "$ZIP_FILE" -d ./project
+          else
+            echo "No zip found. Copying repo contents directly..."
+            # حالت ۲: فایل‌های پروژه مستقیم در مخزن هستند
+            find . -maxdepth 1 -mindepth 1 -not -name ".git" -not -name ".github" -exec cp -r {} ./project/ \;
+          fi
+
+          # اگر یک لایه پوشه اضافی وجود داشت، flatten کن
           if [ ! -f ./project/settings.gradle ] && [ ! -f ./project/settings.gradle.kts ]; then
             SUBDIR=$(find ./project -maxdepth 1 -mindepth 1 -type d | head -n 1)
             if [ -n "$SUBDIR" ]; then
-              echo "Moving contents of $SUBDIR to ./project"
+              echo "Flattening $SUBDIR"
               mv "$SUBDIR"/* ./project/ 2>/dev/null || true
               mv "$SUBDIR"/.[!.]* ./project/ 2>/dev/null || true
               rmdir "$SUBDIR" 2>/dev/null || true
             fi
+          fi
+
+          echo "===== Contents of ./project after prepare ====="
+          find ./project -maxdepth 2 | sort
+
+          # بررسی نهایی: آیا فایل build وجود دارد؟
+          if [ ! -f ./project/settings.gradle ] && [ ! -f ./project/settings.gradle.kts ] && [ ! -f ./project/build.gradle ] && [ ! -f ./project/build.gradle.kts ]; then
+            echo "ERROR: No Gradle build files found even after extraction."
+            exit 1
           fi
 
       - name: Set up JDK 17
