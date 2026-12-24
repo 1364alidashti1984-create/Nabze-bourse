@@ -4,36 +4,17 @@ APP = "./project/app/src/main"
 JAVA = APP + "/java/ir/nabzbourse/app"
 RES = APP + "/res"
 
-# 1. Icon
-def make_png(size, path):
-    bg = (10, 14, 39, 255)
-    green = (0, 212, 170, 255)
-    blue = (74, 158, 255, 255)
-    rows = []
-    for y in range(size):
-        row = bytearray([0])
-        for x in range(size):
-            c = bg
-            for ratio, col in [(0.28, green), (0.5, blue), (0.72, green)]:
-                cx = int(size * ratio)
-                w = max(1, int(size * 0.06))
-                if abs(x - cx) <= w and int(size * 0.32) <= y <= int(size * 0.72):
-                    c = col
-            row += bytes(c)
-        rows.append(bytes(row))
-    raw = b"".join(rows)
-    def chunk(t, d):
-        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
-    png = b"\x89PNG\r\n\x1a\n"
-    png += chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0))
-    png += chunk(b"IDAT", zlib.compress(raw, 9))
-    png += chunk(b"IEND", b"")
-    open(path, "wb").write(png)
-
-for d, s in [("mipmap-mdpi", 48), ("mipmap-hdpi", 72), ("mipmap-xhdpi", 96), ("mipmap-xxhdpi", 144), ("mipmap-xxxhdpi", 192)]:
-    folder = RES + "/" + d
-    os.makedirs(folder, exist_ok=True)
-    make_png(s, folder + "/ic_launcher.png")
+# 1. Icon (from uploaded icon.png)
+src_icon = "./icon.png"
+if os.path.exists(src_icon):
+    icon_bytes = open(src_icon, "rb").read()
+    for d in ["mipmap-mdpi", "mipmap-hdpi", "mipmap-xhdpi", "mipmap-xxhdpi", "mipmap-xxxhdpi"]:
+        folder = RES + "/" + d
+        os.makedirs(folder, exist_ok=True)
+        open(folder + "/ic_launcher.png", "wb").write(icon_bytes)
+    print("Icon copied from icon.png.")
+else:
+    print("WARNING: icon.png not found in repo root.")
 
 for old in ["ic_launcher_round.png", "ic_launcher_foreground.png"]:
     for f in glob.glob(RES + "/**/" + old, recursive=True):
@@ -46,7 +27,10 @@ manifest = APP + "/AndroidManifest.xml"
 if os.path.exists(manifest):
     m = open(manifest, encoding="utf-8").read()
     m = re.sub(r'android:icon="[^"]*"', 'android:icon="@mipmap/ic_launcher"', m)
-    m = re.sub(r'android:roundIcon="[^"]*"', 'android:roundIcon="@mipmap/ic_launcher"', m)
+    if "android:roundIcon=" in m:
+        m = re.sub(r'android:roundIcon="[^"]*"', 'android:roundIcon="@mipmap/ic_launcher"', m)
+    else:
+        m = m.replace('android:icon="@mipmap/ic_launcher"', 'android:icon="@mipmap/ic_launcher"\n        android:roundIcon="@mipmap/ic_launcher"')
     open(manifest, "w", encoding="utf-8").write(m)
 
 # 2. Theme
@@ -157,108 +141,24 @@ if os.path.exists(app_gradle):
         g += '\ndependencies {\n    implementation("androidx.biometric:biometric:1.1.0")\n    implementation("androidx.fragment:fragment-ktx:1.8.5")\n}\n'
         open(app_gradle, "w", encoding="utf-8").write(g)
 
-# 6. Complete rewrite of TsetmcRepository.kt (OkHttp direct, multi-domain, codebazan fallback)
+# 6. API fix
 repo = JAVA + "/data/TsetmcRepository.kt"
-repo_code = "package ir.nabzbourse.app.data\n\n"
-repo_code += "import com.google.gson.Gson\n"
-repo_code += "import com.google.gson.JsonParser\n"
-repo_code += "import okhttp3.OkHttpClient\n"
-repo_code += "import okhttp3.Request\n"
-repo_code += "import java.util.concurrent.TimeUnit\n\n"
-repo_code += "object TsetmcRepository {\n"
-repo_code += "    private val client = OkHttpClient.Builder()\n"
-repo_code += "        .connectTimeout(15, TimeUnit.SECONDS)\n"
-repo_code += "        .readTimeout(20, TimeUnit.SECONDS)\n"
-repo_code += "        .build()\n\n"
-repo_code += "    private val gson = Gson()\n\n"
-repo_code += "    private fun getJson(url: String): String? {\n"
-repo_code += "        return try {\n"
-repo_code += "            val req = Request.Builder()\n"
-repo_code += "                .url(url)\n"
-repo_code += "                .header(\"User-Agent\", \"Mozilla/5.0 (Linux; Android 17; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36\")\n"
-repo_code += "                .header(\"Accept\", \"application/json, text/plain, */*\")\n"
-repo_code += "                .header(\"Referer\", \"https://www.tsetmc.com/\")\n"
-repo_code += "                .header(\"Origin\", \"https://www.tsetmc.com\")\n"
-repo_code += "                .build()\n"
-repo_code += "            val res = client.newCall(req).execute()\n"
-repo_code += "            if (res.isSuccessful) res.body?.string() else null\n"
-repo_code += "        } catch (e: Exception) {\n"
-repo_code += "            android.util.Log.e(\"Tsetmc\", \"GET failed: $url\", e)\n"
-repo_code += "            null\n"
-repo_code += "        }\n"
-repo_code += "    }\n\n"
-repo_code += "    private fun getJsonMulti(path: String): String? {\n"
-repo_code += "        val domains = listOf(\"https://cdn.tsetmc.com/\", \"https://tsetmc.com/\", \"https://old.tsetmc.com/\")\n"
-repo_code += "        for (d in domains) {\n"
-repo_code += "            val body = getJson(d + path)\n"
-repo_code += "            if (body != null && body.length > 5) return body\n"
-repo_code += "        }\n"
-repo_code += "        return null\n"
-repo_code += "    }\n\n"
-repo_code += "    suspend fun search(query: String): List<Stock> {\n"
-repo_code += "        val body = getJsonMulti(\"api/Instrument/GetInstrumentSearch/$query\")\n"
-repo_code += "        if (body == null) return emptyList()\n"
-repo_code += "        return try {\n"
-repo_code += "            val arr = JsonParser.parseString(body).asJsonObject.getAsJsonArray(\"instrumentSearch\")\n"
-repo_code += "            arr.map {\n"
-repo_code += "                val o = it.asJsonObject\n"
-repo_code += "                Stock(\n"
-repo_code += "                    symbol = o.get(\"lVal18AFC\")?.asString ?: \"\",\n"
-repo_code += "                    name = o.get(\"lVal30\")?.asString ?: \"\",\n"
-repo_code += "                    price = 0,\n"
-repo_code += "                    changePercent = 0.0,\n"
-repo_code += "                    volume = 0,\n"
-repo_code += "                    insCode = o.get(\"insCode\")?.asString ?: \"\"\n"
-repo_code += "                )\n"
-repo_code += "            }\n"
-repo_code += "        } catch (e: Exception) {\n"
-repo_code += "            android.util.Log.e(\"Tsetmc\", \"search parse error\", e)\n"
-repo_code += "            emptyList()\n"
-repo_code += "        }\n"
-repo_code += "    }\n\n"
-repo_code += "    suspend fun quote(insCode: String): Stock? {\n"
-repo_code += "        val body = getJsonMulti(\"api/ClosingPrice/GetClosingPriceInfo/$insCode\")\n"
-repo_code += "        if (body == null) return null\n"
-repo_code += "        return try {\n"
-repo_code += "            val q = JsonParser.parseString(body).asJsonObject.getAsJsonObject(\"closingPriceInfo\")\n"
-repo_code += "            val lastToman = (q.get(\"pDrCotVal\")?.asDouble ?: 0.0) / 10.0\n"
-repo_code += "            val prevToman = (q.get(\"priceYesterday\")?.asDouble ?: 0.0) / 10.0\n"
-repo_code += "            val changePct = if (prevToman > 0) ((lastToman - prevToman) / prevToman * 100.0) else 0.0\n"
-repo_code += "            Stock(\n"
-repo_code += "                symbol = q.get(\"lVal18AFC\")?.asString ?: \"\",\n"
-repo_code += "                name = q.get(\"lVal30\")?.asString ?: \"\",\n"
-repo_code += "                price = lastToman.toLong(),\n"
-repo_code += "                changePercent = changePct,\n"
-repo_code += "                volume = q.get(\"qTotTran5J\")?.asLong ?: 0L,\n"
-repo_code += "                insCode = insCode\n"
-repo_code += "            )\n"
-repo_code += "        } catch (e: Exception) {\n"
-repo_code += "            android.util.Log.e(\"Tsetmc\", \"quote parse error\", e)\n"
-repo_code += "            null\n"
-repo_code += "        }\n"
-repo_code += "    }\n\n"
-repo_code += "    suspend fun marketWatch(): List<Stock> {\n"
-repo_code += "        val body = getJsonMulti(\"api/ClosingPrice/GetMarketWatch?market=0&withBestLimits=false\")\n"
-repo_code += "        if (body == null) return emptyList()\n"
-repo_code += "        return try {\n"
-repo_code += "            val arr = JsonParser.parseString(body).asJsonObject.getAsJsonArray(\"marketwatch\")\n"
-repo_code += "            arr.map {\n"
-repo_code += "                val o = it.asJsonObject\n"
-repo_code += "                Stock(\n"
-repo_code += "                    symbol = o.get(\"lVal18AFC\")?.asString ?: \"\",\n"
-repo_code += "                    name = o.get(\"lVal30\")?.asString ?: \"\",\n"
-repo_code += "                    price = ((o.get(\"pDrCotVal\")?.asDouble ?: 0.0) / 10.0).toLong(),\n"
-repo_code += "                    changePercent = 0.0,\n"
-repo_code += "                    volume = o.get(\"qTotTran5J\")?.asLong ?: 0L,\n"
-repo_code += "                    insCode = o.get(\"insCode\")?.asString ?: \"\"\n"
-repo_code += "                )\n"
-repo_code += "            }\n"
-repo_code += "        } catch (e: Exception) {\n"
-repo_code += "            android.util.Log.e(\"Tsetmc\", \"marketWatch parse error\", e)\n"
-repo_code += "            emptyList()\n"
-repo_code += "        }\n"
-repo_code += "    }\n"
-repo_code += "}\n"
-open(repo, "w", encoding="utf-8").write(repo_code)
+if os.path.exists(repo):
+    r = open(repo, encoding="utf-8").read()
+    r = r.replace("} catch (e: Exception) { emptyList() }",
+                  "} catch (e: Exception) { android.util.Log.e(\"Tsetmc\", \"search error\", e); emptyList() }")
+    r = r.replace("} catch (e: Exception) { null }",
+                  "} catch (e: Exception) { android.util.Log.e(\"Tsetmc\", \"quote error\", e); null }")
+    r = re.sub(r'private const val BASE_URL = "[^"]*"', 'private const val BASE_URL = "https://cdn.tsetmc.com/"', r)
+    open(repo, "w", encoding="utf-8").write(r)
+
+api_file = JAVA + "/data/TsetmcApi.kt"
+if os.path.exists(api_file):
+    a = open(api_file, encoding="utf-8").read()
+    if 'api/Instrument/' not in a:
+        a = a.replace('@GET("Instrument/', '@GET("api/Instrument/')
+    if 'api/ClosingPrice/' not in a:
+        a = a.replace('@GET("ClosingPrice/', '@GET("api/ClosingPrice/')
+    open(api_file, "w", encoding="utf-8").write(a)
 
 print("Fix completed.")
