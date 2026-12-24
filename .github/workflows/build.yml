@@ -1,5 +1,5 @@
 
-name: Inspect Nabz Bourse ZIP
+name: Inspect Nabz Bourse Gradle
 
 on:
   workflow_dispatch:
@@ -15,26 +15,61 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Inspect ZIP
+      - name: Check ZIP file
         run: |
-          echo "Repository files:"
-          find . -maxdepth 3 -type f | sort
+          ZIP_FILE="nabz-bourse-github-ready.zip"
 
-          echo "Checking ZIP:"
-          unzip -l nabz-bourse-github-ready.zip
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "ERROR: ZIP file not found"
+            exit 1
+          fi
 
-          echo "Extracting ZIP:"
-          mkdir extracted
-          unzip -q nabz-bourse-github-ready.zip -d extracted
+          echo "ZIP file found."
 
-          echo "Extracted structure:"
-          find extracted -maxdepth 5 -type f | sort | head -300
+      - name: Extract project
+        run: |
+          mkdir -p extracted
+          unzip -oq nabz-bourse-github-ready.zip -d extracted
 
-          echo "Gradle files:"
-          find extracted -type f \( \
-            -name gradlew -o \
-            -name settings.gradle -o \
-            -name settings.gradle.kts -o \
-            -name build.gradle -o \
-            -name build.gradle.kts \
-          \) -print
+      - name: Inspect Gradle Wrapper
+        run: |
+          echo "===== WRAPPER FILES ====="
+
+          find extracted/gradle -maxdepth 3 -type f -print
+
+          echo "===== WRAPPER PROPERTIES ====="
+
+          cat extracted/gradle/wrapper/gradle-wrapper.properties
+
+          echo "===== WRAPPER JAR CHECK ====="
+
+          if [ -f extracted/gradle/wrapper/gradle-wrapper.jar ]; then
+            echo "Wrapper JAR exists"
+          else
+            echo "Wrapper JAR is missing"
+          fi
+
+          if [ -f extracted/gradlew ]; then
+            echo "Gradlew exists"
+          else
+            echo "Gradlew is missing"
+          fi
+
+      - name: Inspect Gradle configuration
+        run: |
+          echo "===== ROOT BUILD ====="
+          cat extracted/build.gradle.kts
+
+          echo "===== APP BUILD ====="
+          cat extracted/app/build.gradle.kts
+
+          echo "===== SETTINGS ====="
+          cat extracted/settings.gradle.kts
+
+          echo "===== GRADLE PROPERTIES ====="
+          cat extracted/gradle.properties
+
+      - name: Inspect source files
+        run: |
+          echo "===== PROJECT SOURCE FILES ====="
+          find extracted/app/src/main -type f | sort
