@@ -43,20 +43,33 @@ jobs:
 
       - name: Inject Compose compiler plugin
         run: |
-          # ۱. اضافه کردن پلاگین به build.gradle.kts ریشه
           if [ -f ./project/build.gradle.kts ]; then
             if ! grep -q "kotlin.plugin.compose" ./project/build.gradle.kts; then
               sed -i 's|id("org.jetbrains.kotlin.android") version "2.0.20" apply false|id("org.jetbrains.kotlin.android") version "2.0.20" apply false\n    id("org.jetbrains.kotlin.plugin.compose") version "2.0.20" apply false|' ./project/build.gradle.kts
             fi
           fi
 
-          # ۲. اعمال پلاگین در app/build.gradle.kts
           if [ -f ./project/app/build.gradle.kts ]; then
             if ! grep -q "kotlin.plugin.compose" ./project/app/build.gradle.kts; then
               sed -i 's|id("org.jetbrains.kotlin.android")|id("org.jetbrains.kotlin.android")\n    id("org.jetbrains.kotlin.plugin.compose")|' ./project/app/build.gradle.kts
             fi
-            # فقط خط kotlinCompilerExtensionVersion را کامنت کن (نه کل بلوک)
             sed -i 's|^\(.*kotlinCompilerExtensionVersion.*\)$|// \1|' ./project/app/build.gradle.kts
+          fi
+
+      - name: Show MainActivity around line 66
+        run: |
+          echo "===== MainActivity.kt lines 55-75 ====="
+          sed -n '55,75p' ./project/app/src/main/java/ir/nabzbourse/app/MainActivity.kt
+          echo "===== Imports ====="
+          grep -n "^import" ./project/app/src/main/java/ir/nabzbourse/app/MainActivity.kt
+
+      - name: Fix Menu import if needed
+        run: |
+          FILE=./project/app/src/main/java/ir/nabzbourse/app/MainActivity.kt
+          # اگر Menu استفاده شده ولی import مربوطه نیست، import اضافه کن
+          if grep -q "Menu" "$FILE" && ! grep -q "import androidx.compose.material3.Menu" "$FILE"; then
+            echo "Adding Menu import..."
+            sed -i '1i import androidx.compose.material3.Menu' "$FILE"
           fi
 
       - name: Set up JDK 17
